@@ -4,7 +4,7 @@ import { getPublicBindings } from "@/lib/public-blog";
 import { mediaNotFound, servePublicMedia } from "@/lib/public-media";
 
 export async function GET(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ mediaId: string }> },
 ) {
   const { mediaId } = await params;
@@ -12,5 +12,5 @@ export async function GET(
 
   const { db, blogId, bucket } = await getPublicBindings();
   const media = await readSiteShareImage(db, blogId, mediaId);
-  return servePublicMedia(bucket, media);
+  return servePublicMedia(request, bucket, media);
 }
