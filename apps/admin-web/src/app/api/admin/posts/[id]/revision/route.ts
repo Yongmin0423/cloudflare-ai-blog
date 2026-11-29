@@ -54,9 +54,20 @@ export async function POST(request: Request, context: Context) {
   try {
     const { db, blogId, id } = await draft(request, context);
     const data = await body(request, schema, 192000);
-    await db
+    // 같은 글에 대기(queued)·작성 중(writing)인 수정 요청이 없을 때만 넣는다.
+    // 확인과 INSERT를 한 문장으로 해야 동시에 들어온 요청이 둘 다 통과하지 않는다.
+    const inserted = await db
       .prepare(
-        "INSERT INTO subscription_drafts(blog_id,id,provider,input_json,updated_at) VALUES(?,?,?,?,?) ON CONFLICT(blog_id,id) DO NOTHING",
+        `INSERT INTO subscription_drafts(blog_id,id,provider,input_json,updated_at)
+     SELECT ?,?,?,?,?
+     WHERE NOT EXISTS (
+       SELECT 1 FROM subscription_drafts
+       WHERE blog_id=?
+         AND json_extract(input_json,'$.kind')='revision'
+         AND json_extract(input_json,'$.postId')=?
+         AND state IN ('queued','writing')
+     )
+     ON CONFLICT(blog_id,id) DO NOTHING`,
       )
       .bind(
         blogId,
@@ -68,8 +79,12 @@ export async function POST(request: Request, context: Context) {
           revision: data.revision,
         }),
         Date.now(),
+        blogId, // NOT EXISTS 안의 blog_id
+        id, // NOT EXISTS 안의 postId (이 글)
       )
       .run();
+    if (!inserted.meta.changes)
+      throw new ManagementError(409, "이미 처리 중인 수정 요청이 있어요.");
     return json({ id: data.id });
   } catch (error) {
     return apiError(error);
