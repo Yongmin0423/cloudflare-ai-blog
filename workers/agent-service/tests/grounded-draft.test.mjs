@@ -529,6 +529,79 @@ test("pre-publication QA uses the reference list when a post has no numbered cit
   assert.deepEqual(issues, []);
 });
 
+test("reference-list QA skips links it cannot read and reports when none are readable", async (t) => {
+  const article = "https://news.example/a";
+  const store = "https://store.example/app";
+  let readable = true;
+  t.mock.method(globalThis, "fetch", async (request) => {
+    const url =
+      typeof request === "string" ? request : (request.url ?? request.href);
+    if (url === article && readable)
+      return new Response(
+        "신규 오퍼레이터는 11월 25일 업데이트로 추가됐습니다.",
+        {
+          headers: { "Content-Type": "text/plain" },
+        },
+      );
+    return new Response("", { status: 404 });
+  });
+  const env = {
+    AI: {
+      async run(_model, request) {
+        const { blocks, pages } = JSON.parse(request.messages[1].content);
+        assert.deepEqual(
+          pages.map(({ url }) => url),
+          [article],
+        );
+        return {
+          choices: [
+            {
+              finish_reason: "stop",
+              message: {
+                content: JSON.stringify(
+                  Object.fromEntries(
+                    Object.keys(blocks).map((key) => [key, "pass"]),
+                  ),
+                ),
+              },
+            },
+          ],
+        };
+      },
+    },
+  };
+  const link = (href) => ({
+    type: "paragraph",
+    content: [
+      { type: "text", text: href, marks: [{ type: "link", attrs: { href } }] },
+    ],
+  });
+  const post = {
+    title: "신규 오퍼레이터 정리",
+    content: {
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [
+            { type: "text", text: "신규 오퍼레이터는 11월 25일에 추가됐어요." },
+          ],
+        },
+        link(article),
+        link(store),
+      ],
+    },
+  };
+  assert.deepEqual(await reviewPost(env, post), []);
+
+  readable = false;
+  const [issue, ...rest] = await reviewPost(env, post);
+  assert.equal(rest.length, 0);
+  assert.equal(issue.excerpt, post.title);
+  assert.match(issue.reason, /하나도 읽지 못했어요/);
+  assert.deepEqual(issue.sources, [article, store]);
+});
+
 const settings = {
   name: "테스트 블로그",
   description: "",
