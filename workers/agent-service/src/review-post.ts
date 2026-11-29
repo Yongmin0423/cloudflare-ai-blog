@@ -117,7 +117,23 @@ export async function reviewPost(
       },
     ];
 
-  const pages = await collectReferenceSources(env.AI, referenceUrls);
+  let pages: Awaited<ReturnType<typeof collectReferenceSources>>;
+  try {
+    // 참고 링크 모드에서는 앱 스토어처럼 읽을 수 없는 링크를 건너뛰고, 읽은 원문만으로 대조한다.
+    pages = await collectReferenceSources(env.AI, referenceUrls, {
+      skipUnreadable: referenceMode,
+    });
+  } catch (error) {
+    if (!referenceMode || !(error instanceof ManagementError)) throw error;
+    return [
+      {
+        excerpt: title,
+        reason:
+          "참고 링크의 원문을 하나도 읽지 못했어요. 내용을 확인할 수 있는 공개 기사나 공식 페이지 주소를 참고 링크로 추가해 주세요.",
+        sources: referenceUrls.slice(0, 8),
+      },
+    ];
+  }
   const sources = new Map(
     pages.flatMap(({ id, requestedUrls }) =>
       (requestedUrls ?? []).map((url) => [url, id] as const),
