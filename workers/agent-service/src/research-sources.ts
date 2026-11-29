@@ -248,14 +248,18 @@ async function fetchSourcePage(url: string, ai: AgentServiceEnv["AI"]) {
 export function collectReferenceSources(
   ai: AgentServiceEnv["AI"],
   urls: string[],
+  // true면 읽지 못한 링크는 오류 대신 건너뛴다. 글 끝 참고 링크로 QA할 때처럼,
+  // 모든 링크가 근거라고 볼 수 없는 경우에 쓴다.
+  { skipUnreadable = false }: { skipUnreadable?: boolean } = {},
 ) {
-  return readSources(ai, [], urls);
+  return readSources(ai, [], urls, skipUnreadable);
 }
 
 async function readSources(
   ai: AgentServiceEnv["AI"],
   results: z.infer<typeof sourceCandidatesSchema>,
   referenceUrls: string[],
+  skipUnreadable = false,
 ) {
   const candidates = new Map<string, { title: string; provided?: true }>();
   for (const value of referenceUrls) {
@@ -309,7 +313,7 @@ async function readSources(
       ? [new URL(url).hostname]
       : [];
   });
-  if (unread.length)
+  if (unread.length && !skipUnreadable)
     throw new ManagementError(
       422,
       `다음 사이트의 참고 원문을 읽지 못했어요. 공개 페이지 주소를 확인하거나 해당 링크를 삭제해 주세요. (${unread.join(", ")})`,
