@@ -456,6 +456,79 @@ test("pre-publication QA checks saved text against its citation and returns acti
   ]);
 });
 
+test("pre-publication QA uses the reference list when a post has no numbered citations", async (t) => {
+  const first = "https://news.example/a";
+  const second = "https://news.example/b";
+  t.mock.method(globalThis, "fetch", async (request) => {
+    const url =
+      typeof request === "string" ? request : (request.url ?? request.href);
+    assert.ok([first, second].includes(url));
+    return new Response(
+      url === first
+        ? "신규 오퍼레이터는 11월 25일 업데이트로 추가됐습니다."
+        : "픽업은 12월 23일까지 진행됩니다.",
+      { headers: { "Content-Type": "text/plain" } },
+    );
+  });
+  const env = {
+    AI: {
+      async run(_model, request) {
+        const [system, user] = request.messages;
+        assert.match(system.content, /lists its references at the end/);
+        const { blocks, pages } = JSON.parse(user.content);
+        assert.equal(pages.length, 2);
+        const all = pages.map(({ id }) => id).sort();
+        assert.deepEqual([...blocks.block_2.sourceIds].sort(), all);
+        assert.deepEqual([...blocks.block_4.sourceIds].sort(), all);
+        return {
+          choices: [
+            {
+              finish_reason: "stop",
+              message: {
+                content: JSON.stringify({
+                  block_1: "pass",
+                  block_2: "pass",
+                  block_3: "pass",
+                  block_4: "pass",
+                  block_5: "pass",
+                }),
+              },
+            },
+          ],
+        };
+      },
+    },
+  };
+  const link = (href) => ({
+    type: "paragraph",
+    content: [
+      { type: "text", text: href, marks: [{ type: "link", attrs: { href } }] },
+    ],
+  });
+  const issues = await reviewPost(env, {
+    title: "신규 오퍼레이터 정리",
+    content: {
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [
+            { type: "text", text: "신규 오퍼레이터는 11월 25일에 추가됐어요." },
+          ],
+        },
+        {
+          type: "heading",
+          attrs: { level: 2 },
+          content: [{ type: "text", text: "참고 기사" }],
+        },
+        link(first),
+        link(second),
+      ],
+    },
+  });
+  assert.deepEqual(issues, []);
+});
+
 const settings = {
   name: "테스트 블로그",
   description: "",
