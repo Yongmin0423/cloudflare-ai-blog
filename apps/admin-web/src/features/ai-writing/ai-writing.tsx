@@ -423,28 +423,29 @@ export function AiWriting({
             {provider !== "default" && (
               <label>
                 구독 모델
-                <input
-                  list="subscription-models"
-                  placeholder="구독 CLI 기본 모델"
-                  maxLength={80}
-                  pattern="[a-zA-Z0-9][a-zA-Z0-9._\-]*"
+                <select
                   value={subscriptionModel}
                   disabled={pending}
                   onChange={(e) => {
                     setSubscriptionModel(e.target.value);
                     edited();
                   }}
-                />
-                <datalist id="subscription-models">
-                  {(provider === "claude"
-                    ? ["haiku", "sonnet", "opus"]
+                >
+                  <option value="">구독 CLI 기본 모델</option>
+                  {provider === "claude"
+                    ? ["Haiku", "Sonnet", "Opus"].map((name) => (
+                        <option key={name} value={name.toLowerCase()}>
+                          {name}
+                        </option>
+                      ))
                     : aiDraftBodyModels
-                        .filter((item) => item.provider === "openai")
-                        .map((item) => item.id)
-                  ).map((id) => (
-                    <option key={id} value={id} />
-                  ))}
-                </datalist>
+                        .filter(({ provider }) => provider === "openai")
+                        .map(({ id, label }) => (
+                          <option key={id} value={id}>
+                            {label}
+                          </option>
+                        ))}
+                </select>
               </label>
             )}
             {usingChatGpt && (
