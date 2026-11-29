@@ -28,7 +28,7 @@ export async function GET(request: Request) {
     const { db, blogId } = await guard(request);
     const { results } = await db
       .prepare(
-        "SELECT id,provider,json_extract(input_json,'$.keyword') AS keyword,state,error FROM subscription_drafts WHERE blog_id=? AND json_extract(input_json,'$.kind') IS NULL ORDER BY updated_at DESC LIMIT 20",
+        "SELECT id,provider,json_extract(input_json,'$.keyword') AS keyword,state,error,updated_at AS updatedAt FROM subscription_drafts WHERE blog_id=? AND json_extract(input_json,'$.kind') IS NULL ORDER BY updated_at DESC LIMIT 20",
       )
       .bind(blogId)
       .all();
@@ -50,14 +50,21 @@ export async function POST(request: Request) {
       return json({ key });
     }
     if (data.action === "retry") {
+      // 맥 실행기가 작성 중(writing)인 작업을 바로 다시 넣으면 claim이 지워져,
+      // 이미 작성한 결과를 보낼 수 없게 된다. writing은 30분, saving은 5분 넘게
+      // 멈춘 경우에만 다시 넣는다. 화면의 stale 기준과 같다.
+      const now = Date.now();
       const result = await db
         .prepare(
-          "UPDATE subscription_drafts SET state='queued',claim=NULL,error=NULL,updated_at=? WHERE blog_id=? AND id=? AND (state IN ('failed','writing') OR (state='saving' AND updated_at<?))",
+          "UPDATE subscription_drafts SET state='queued',claim=NULL,error=NULL,updated_at=? WHERE blog_id=? AND id=? AND (state='failed' OR (state='writing' AND updated_at<?) OR (state='saving' AND updated_at<?))",
         )
-        .bind(Date.now(), blogId, data.id, Date.now() - 300000)
+        .bind(now, blogId, data.id, now - 30 * 60_000, now - 5 * 60_000)
         .run();
       if (!result.meta.changes)
-        throw new ManagementError(409, "다시 요청할 작업이 없어요.");
+        throw new ManagementError(
+          409,
+          "다시 요청할 수 없는 작업이에요. 맥에서 작성 중이면 Claude Code 세션을 종료할 때 자동으로 전송돼요.",
+        );
       return json({ ok: true });
     }
     const { settings } = await getSettings(db, blogId);

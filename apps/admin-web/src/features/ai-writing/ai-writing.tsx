@@ -31,6 +31,10 @@ const jobStates = {
   saved: "초안 저장",
   failed: "실패",
 };
+// 서버 retry 기준과 같게 맞춘다. writing 30분, saving 5분
+const stale = (job: { state: string; updatedAt: number }) =>
+  Date.now() - job.updatedAt >
+  (job.state === "writing" ? 30 * 60_000 : 5 * 60_000);
 const jobsSchema = z.object({
   jobs: z.array(
     z.object({
@@ -39,6 +43,7 @@ const jobsSchema = z.object({
       keyword: z.string(),
       state: z.enum(["queued", "writing", "saving", "saved", "failed"]),
       error: z.string().nullable(),
+      updatedAt: z.number(),
     }),
   ),
 });
@@ -699,9 +704,15 @@ export function AiWriting({
                 {job.state === "saved" && (
                   <Link href={`/posts/${job.id}/edit`}> 초안 열기</Link>
                 )}
+                {job.state === "writing" && !stale(job) && (
+                  <span>
+                    {" "}
+                    · 맥에서 작성 중이에요. 세션을 종료하면 자동으로 전송돼요.
+                  </span>
+                )}
                 {(job.state === "failed" ||
-                  job.state === "writing" ||
-                  job.state === "saving") && (
+                  ((job.state === "writing" || job.state === "saving") &&
+                    stale(job))) && (
                   <button
                     type="button"
                     onClick={async () => {
