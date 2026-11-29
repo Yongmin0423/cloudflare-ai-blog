@@ -311,6 +311,8 @@ export function SubscriptionRevision({
   const [instructions, setInstructions] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const pending = job?.state === "queued" || job?.state === `writing`;
+
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (busy) return;
@@ -374,9 +376,10 @@ export function SubscriptionRevision({
           placeholder="예: 공식 뉴스룸에서 제품 사진을 찾아 첫 문단 앞에 넣고, 구매 기준을 설명하는 부분을 먼저 보여줘."
         />
       </label>
-      <Button type="submit" disabled={busy || !instructions.trim()}>
+      <Button type="submit" disabled={busy || pending || !instructions.trim()}>
         수정안 요청
       </Button>
+      {pending && <p>처리 중인 수정 요청이 끝나면 새로 요청할 수 있어요.</p>}
       {(error || latest.error) && <p role="alert">{error || latest.error}</p>}
       {job && (
         <section>
